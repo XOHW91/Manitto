@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리끼리 마니또</title>
+<style>
+  :root {
+    --bg: #fdf6ee; --card: #ffffff; --ink: #2b2420; --muted: #8a7f76;
+    --red: #d6453d; --green: #2f7d5b; --line: #eadfd3; --soft: #fbeee4;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Pretendard", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    background: var(--bg); color: var(--ink); line-height: 1.5;
+  }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 28px 18px 60px; }
+  header { text-align: center; margin-bottom: 22px; }
+  header h1 { font-size: 26px; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  .countdown {
+    margin-top: 14px; display: inline-block; padding: 8px 16px; border-radius: 999px;
+    background: var(--red); color: #fff; font-weight: 700; font-size: 14px;
+  }
+  .countdown.done { background: var(--green); }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 20px; margin-bottom: 16px;
+  }
+  .card h2 { font-size: 17px; margin: 0 0 12px; }
+  .players { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .slot {
+    border: 1px dashed var(--line); border-radius: 12px; padding: 10px 6px; text-align: center;
+    font-size: 14px; min-height: 64px; display: flex; flex-direction: column; justify-content: center;
+  }
+  .slot.filled { border-style: solid; background: var(--soft); }
+  .slot .name { font-weight: 700; word-break: keep-all; }
+  .slot .chips { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select {
+    width: 100%; padding: 11px 12px; font-size: 15px; border: 1px solid var(--line);
+    border-radius: 10px; background: #fff; color: var(--ink); font-family: inherit;
+  }
+  button {
+    width: 100%; margin-top: 14px; padding: 13px; font-size: 15px; font-weight: 700;
+    border: 0; border-radius: 10px; background: var(--red); color: #fff; cursor: pointer; font-family: inherit;
+  }
+  button.secondary { background: var(--green); }
+  button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+  button:disabled { opacity: .5; cursor: default; }
+  .note { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
+  .warn { font-size: 12.5px; color: var(--red); margin: 10px 0 0; }
+  .msg { font-size: 14px; margin-top: 10px; min-height: 1em; }
+  .msg.err { color: var(--red); }
+  .msg.ok { color: var(--green); }
+  .result {
+    text-align: center; padding: 24px 12px; border-radius: 14px; background: var(--soft); margin-top: 14px;
+  }
+  .result .big { font-size: 30px; font-weight: 800; margin: 6px 0; }
+  .reveal-list { list-style: none; padding: 0; margin: 0; }
+  .reveal-list li {
+    display: flex; justify-content: space-between; align-items: center; padding: 10px 4px;
+    border-bottom: 1px solid var(--line); font-size: 15px;
+  }
+  .reveal-list li:last-child { border-bottom: 0; }
+  .hidden { display: none !important; }
+  .test-badge {
+    display: inline-block; font-size: 11px; background: #333; color: #fff; padding: 2px 8px;
+    border-radius: 6px; margin-left: 6px; vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🎁 우리끼리 마니또 <span id="testBadge" class="test-badge hidden">TEST</span></h1>
+    <p>결과는 각자의 비밀번호로만 열 수 있어요. 만든 사람도 못 봐요.</p>
+    <div id="countdown" class="countdown">불러오는 중…</div>
+  </header>
+
+  <section class="card">
+    <h2>참가 현황 <span id="countText" style="color:var(--muted);font-weight:500;font-size:14px"></span></h2>
+    <div id="players" class="players"></div>
+  </section>
+
+  <!-- 1. 등록 -->
+  <section id="registerCard" class="card hidden">
+    <h2>✍️ 참가 등록</h2>
+    <label for="regName">이름</label>
+    <input id="regName" maxlength="12" placeholder="예: 박희원" autocomplete="off">
+    <label for="regPw">비밀번호 (4자 이상)</label>
+    <input id="regPw" type="password" autocomplete="new-password">
+    <label for="regPw2">비밀번호 확인</label>
+    <input id="regPw2" type="password" autocomplete="new-password">
+    <button id="regBtn">등록하기</button>
+    <p class="warn">⚠️ 비밀번호를 잊어버리면 아무도 복구할 수 없어요. 꼭 기억해 두세요.</p>
+    <div id="regMsg" class="msg"></div>
+  </section>
+
+  <!-- 2. 추첨 -->
+  <section id="drawCard" class="card hidden">
+    <h2>🎲 추첨</h2>
+    <p style="margin:0;font-size:14px">모두 등록했어요! 아무나 한 명이 버튼을 누르면 추첨돼요.</p>
+    <p class="note">• 모두가 하나의 원으로 이어지게 뽑아서, 자기 자신이나 서로 맞마니또는 나오지 않아요.<br>
+      • 결과는 각자의 열쇠로 바로 잠겨서 저장되고, 원본은 남지 않아요.<br>
+      • 추첨은 딱 한 번만 할 수 있어요.</p>
+    <button id="drawBtn">추첨하기</button>
+    <div id="drawMsg" class="msg"></div>
+  </section>
+
+  <!-- 3. 내 마니또 확인 -->
+  <section id="checkCard" class="card hidden">
+    <h2>🔒 내 마니또 확인하기</h2>
+    <label for="chkName">내 이름</label>
+    <select id="chkName"></select>
+    <label for="chkPw">비밀번호</label>
+    <input id="chkPw" type="password" autocomplete="current-password">
+    <button id="chkBtn" class="secondary">확인하기</button>
+    <div id="chkMsg" class="msg"></div>
+    <div id="chkResult" class="result hidden">
+      <div>당신이 몰래 챙겨줄 사람은</div>
+      <div id="chkTarget" class="big"></div>
+      <div style="font-size:13px;color:var(--muted)">들키지 않게 조심하세요 🤫</div>
+      <button id="chkHide" class="ghost">화면에서 가리기</button>
+    </div>
+  </section>
+
+  <!-- 4. 공개 -->
+  <section id="revealCard" class="card hidden">
+    <h2>🎉 정체 공개</h2>
+    <p style="margin:0;font-size:14px">공개 시간이 됐어요! 각자 비밀번호를 넣으면 내가 누구의 마니또였는지 모두에게 공개돼요.</p>
+    <label for="revName">내 이름</label>
+    <select id="revName"></select>
+    <label for="revPw">비밀번호</label>
+    <input id="revPw" type="password" autocomplete="current-password">
+    <button id="revBtn">내 정체 공개하기</button>
+    <div id="revMsg" class="msg"></div>
+  </section>
+
+  <section id="boardCard" class="card hidden">
+    <h2>📜 마니또 결과</h2>
+    <ul id="board" class="reveal-list"></ul>
+  </section>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, get, onValue, update, runTransaction, set }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+// ─────────────────────────────────────────────
+// ① Firebase 설정: 콘솔 > 프로젝트 설정 > 내 앱에서 복사해서 붙여넣기
+// ─────────────────────────────────────────────
+const firebaseConfig = {
+  apiKey: "AIzaSyC_MQYq_dcHqgMnwMSTIBLXEyGhHW1ON50",
+  authDomain: "manitto-1c024.firebaseapp.com",
+  databaseURL: "https://manitto-1c024-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "manitto-1c024",
+  storageBucket: "manitto-1c024.firebasestorage.app",
+  messagingSenderId: "898694535295",
+  appId: "1:898694535295:web:2e273a1360c5b21cf5874a"
+};
+
+// ② 게임 설정
+const params = new URLSearchParams(location.search);
+const GAME_ID = (params.get("g") || "xmas2026").replace(/[^a-zA-Z0-9_-]/g, "");
+const IS_TEST = GAME_ID.startsWith("test");
+const MAX_PLAYERS = IS_TEST ? Math.max(3, Number(params.get("n")) || 6) : 6;
+const REVEAL_AT = IS_TEST ? Date.now() - 1 : Date.parse("2026-12-12T19:00:00+09:00"); // 토요일 저녁 7시
+
+// === CRYPTO START ===
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const RSA = { name: "RSA-OAEP", hash: "SHA-256" };
+
+async function deriveAesKey(password, salt) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 250000, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+
+// 등록: 내 열쇠쌍을 만들고, 개인키는 내 비밀번호로 잠가서 저장
+async function createIdentity(password) {
+  const kp = await crypto.subtle.generateKey(
+    { ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ["encrypt", "decrypt"]);
+  const pub = await crypto.subtle.exportKey("spki", kp.publicKey);
+  const priv = await crypto.subtle.exportKey("pkcs8", kp.privateKey);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const aes = await deriveAesKey(password, salt);
+  const encPriv = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, aes, priv);
+  return { pub: b64(pub), encPriv: b64(encPriv), salt: b64(salt), iv: b64(iv) };
+}
+
+// 비밀번호로 내 개인키 열기 (틀리면 에러)
+async function unlockPrivateKey(player, password) {
+  const aes = await deriveAesKey(password, unb64(player.salt));
+  const priv = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(player.iv) }, aes, unb64(player.encPriv));
+  return crypto.subtle.importKey("pkcs8", priv, RSA, false, ["decrypt"]);
+}
+
+// 편향 없는 난수 (0 ~ max-1)
+function randInt(max) {
+  const limit = Math.floor(0x100000000 / max) * max;
+  const a = new Uint32Array(1);
+  do { crypto.getRandomValues(a); } while (a[0] >= limit);
+  return a[0] % max;
+}
+
+// 하나의 원으로 이어지는 짝 만들기: A→B→C→…→A
+function makeCycle(names) {
+  const order = [...names];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = randInt(i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const pairs = {};
+  order.forEach((giver, i) => { pairs[giver] = order[(i + 1) % order.length]; });
+  return pairs;
+}
+
+// 추첨 결과를 각자의 공개키로 잠그기 → { 이름: 암호문 }
+async function sealResults(players) {
+  const pairs = makeCycle(Object.keys(players));
+  const sealed = {};
+  for (const [giver, target] of Object.entries(pairs)) {
+    const pubKey = await crypto.subtle.importKey("spki", unb64(players[giver].pub), RSA, false, ["encrypt"]);
+    sealed[giver] = b64(await crypto.subtle.encrypt(RSA, pubKey, enc.encode(target)));
+  }
+  return sealed; // 평문 짝(pairs)은 반환하지 않고 여기서 버림
+}
+
+async function openResult(player, password, sealed) {
+  const privKey = await unlockPrivateKey(player, password);
+  return dec.decode(await crypto.subtle.decrypt(RSA, privKey, unb64(sealed)));
+}
+// === CRYPTO END ===
+
+// ─────────────────────────────────────────────
+// 앱
+// ─────────────────────────────────────────────
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const root = `games/${GAME_ID}`;
+const $ = id => document.getElementById(id);
+let state = { players: {}, drawn: null, results: {}, checked: {}, reveals: {} };
+
+if (IS_TEST) $("testBadge").classList.remove("hidden");
+
+function setMsg(el, text, type = "") { el.textContent = text; el.className = "msg " + type; }
+function busy(btn, on, label) { btn.disabled = on; if (label) btn.textContent = label; }
+const revealOpen = () => Date.now() >= REVEAL_AT;
+
+onValue(ref(db, root), snap => {
+  const v = snap.val() || {};
+  state = {
+    players: v.players || {}, drawn: v.drawn || null, results: v.results || {},
+    checked: v.checked || {}, reveals: v.reveals || {}
+  };
+  render();
+});
+
+function render() {
+  const names = Object.keys(state.players).sort((a, b) =>
+    state.players[a].joinedAt - state.players[b].joinedAt);
+  const n = names.length;
+
+  // 참가 현황
+  $("countText").textContent = `${n} / ${MAX_PLAYERS}`;
+  $("players").innerHTML = "";
+  for (let i = 0; i < MAX_PLAYERS; i++) {
+    const name = names[i];
+    const div = document.createElement("div");
+    div.className = "slot" + (name ? " filled" : "");
+    if (name) {
+      const chips = [];
+      if (state.drawn) chips.push(state.checked[name] ? "✅ 확인함" : "⏳ 미확인");
+      if (state.reveals[name]) chips.push("🎉 공개");
+      div.innerHTML = `<div class="name"></div><div class="chips">${chips.join(" · ") || "등록 완료"}</div>`;
+      div.querySelector(".name").textContent = name;
+    } else {
+      div.innerHTML = `<div class="chips">빈 자리</div>`;
+    }
+    $("players").appendChild(div);
+  }
+
+  // 단계별 카드
+  $("registerCard").classList.toggle("hidden", !!state.drawn || n >= MAX_PLAYERS);
+  $("drawCard").classList.toggle("hidden", !!state.drawn || n < MAX_PLAYERS);
+  $("checkCard").classList.toggle("hidden", !state.drawn);
+  $("revealCard").classList.toggle("hidden", !state.drawn || !revealOpen());
+  $("boardCard").classList.toggle("hidden", Object.keys(state.reveals).length === 0);
+
+  // 이름 선택지
+  for (const sel of [$("chkName"), $("revName")]) {
+    const cur = sel.value;
+    sel.innerHTML = `<option value="">이름을 선택하세요</option>` +
+      names.map(nm => `<option></option>`).join("");
+    names.forEach((nm, i) => { sel.options[i + 1].value = nm; sel.options[i + 1].textContent = nm; });
+    if (names.includes(cur)) sel.value = cur;
+  }
+
+  // 공개 결과
+  $("board").innerHTML = "";
+  Object.entries(state.reveals)
+    .sort((a, b) => a[1].at - b[1].at)
+    .forEach(([giver, r]) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span><b></b>의 마니또는</span><span>🎁 <b></b></span>`;
+      const bs = li.querySelectorAll("b");
+      bs[0].textContent = r.target; bs[1].textContent = giver;
+      $("board").appendChild(li);
+    });
+}
+
+// 카운트다운
+function tick() {
+  const el = $("countdown");
+  const diff = REVEAL_AT - Date.now();
+  if (diff <= 0) {
+    el.textContent = "🎉 공개 시간이에요!"; el.classList.add("done");
+    if (state.drawn) $("revealCard").classList.remove("hidden");
+    return;
+  }
+  const d = Math.floor(diff / 86400000), h = Math.floor(diff / 3600000) % 24,
+        m = Math.floor(diff / 60000) % 60, s = Math.floor(diff / 1000) % 60;
+  el.textContent = `공개까지 ${d > 0 ? d + "일 " : ""}${h}시간 ${m}분 ${s}초 · 12/12(토) 19:00`;
+}
+tick(); setInterval(tick, 1000);
+
+// 1. 등록
+$("regBtn").onclick = async () => {
+  const name = $("regName").value.trim(), pw = $("regPw").value, pw2 = $("regPw2").value;
+  const msg = $("regMsg");
+  if (!name) return setMsg(msg, "이름을 입력해 주세요.", "err");
+  if (/[.#$\[\]\/]/.test(name)) return setMsg(msg, "이름에 . # $ [ ] / 는 쓸 수 없어요.", "err");
+  if (pw.length < 4) return setMsg(msg, "비밀번호는 4자 이상이어야 해요.", "err");
+  if (pw !== pw2) return setMsg(msg, "비밀번호가 서로 달라요.", "err");
+  if (state.players[name]) return setMsg(msg, "이미 등록된 이름이에요.", "err");
+
+  busy($("regBtn"), true, "열쇠 만드는 중…");
+  try {
+    const identity = await createIdentity(pw);
+    let reason = "";
+    const res = await runTransaction(ref(db, `${root}/players`), players => {
+      players = players || {};
+      if (players[name]) { reason = "이미 등록된 이름이에요."; return; }
+      if (Object.keys(players).length >= MAX_PLAYERS) { reason = "자리가 다 찼어요."; return; }
+      players[name] = { ...identity, joinedAt: Date.now() };
+      return players;
+    });
+    if (!res.committed) throw new Error(reason || "등록하지 못했어요.");
+    setMsg(msg, `${name}님 등록 완료! 모두 모이면 추첨할 수 있어요.`, "ok");
+    $("regName").value = $("regPw").value = $("regPw2").value = "";
+  } catch (e) {
+    setMsg(msg, e.message || "등록 중 오류가 났어요.", "err");
+  } finally { busy($("regBtn"), false, "등록하기"); }
+};
+
+// 2. 추첨
+$("drawBtn").onclick = async () => {
+  const msg = $("drawMsg");
+  busy($("drawBtn"), true, "추첨 중…");
+  try {
+    const snap = await get(ref(db, `${root}/players`));
+    const players = snap.val() || {};
+    if (Object.keys(players).length !== MAX_PLAYERS) throw new Error("아직 모두 등록하지 않았어요.");
+    const sealed = await sealResults(players);
+    const updates = { [`${root}/drawn`]: { at: Date.now() } };
+    for (const [nm, c] of Object.entries(sealed)) updates[`${root}/results/${nm}`] = c;
+    await update(ref(db), updates); // 이미 추첨됐으면 보안 규칙에서 거절됨
+    setMsg(msg, "추첨 완료! 이제 각자 확인해 보세요.", "ok");
+  } catch (e) {
+    setMsg(msg, /permission/i.test(e.message) ? "이미 추첨이 끝났어요." : (e.message || "추첨 중 오류가 났어요."), "err");
+  } finally { busy($("drawBtn"), false, "추첨하기"); }
+};
+
+async function openMine(name, pw) {
+  if (!name) throw new Error("이름을 선택해 주세요.");
+  if (!pw) throw new Error("비밀번호를 입력해 주세요.");
+  const sealed = state.results[name];
+  if (!sealed) throw new Error("결과를 찾을 수 없어요.");
+  try { return await openResult(state.players[name], pw, sealed); }
+  catch { throw new Error("비밀번호가 틀렸어요."); }
+}
+
+// 3. 확인
+$("chkBtn").onclick = async () => {
+  const name = $("chkName").value, msg = $("chkMsg");
+  busy($("chkBtn"), true, "여는 중…");
+  try {
+    const target = await openMine(name, $("chkPw").value);
+    $("chkTarget").textContent = target;
+    $("chkResult").classList.remove("hidden");
+    setMsg(msg, "");
+    $("chkPw").value = "";
+    if (!state.checked[name]) set(ref(db, `${root}/checked/${name}`), true).catch(() => {});
+  } catch (e) { setMsg(msg, e.message, "err"); }
+  finally { busy($("chkBtn"), false, "확인하기"); }
+};
+$("chkHide").onclick = () => { $("chkResult").classList.add("hidden"); $("chkTarget").textContent = ""; };
+
+// 4. 공개
+$("revBtn").onclick = async () => {
+  const name = $("revName").value, msg = $("revMsg");
+  if (!revealOpen()) return setMsg(msg, "아직 공개 시간이 아니에요.", "err");
+  if (state.reveals[name]) return setMsg(msg, "이미 공개했어요.", "err");
+  busy($("revBtn"), true, "공개하는 중…");
+  try {
+    const target = await openMine(name, $("revPw").value);
+    await set(ref(db, `${root}/reveals/${name}`), { target, at: Date.now() });
+    setMsg(msg, "공개 완료! 🎉", "ok");
+    $("revPw").value = "";
+  } catch (e) {
+    setMsg(msg, /permission/i.test(e.message) ? "아직 공개 시간이 아니에요." : e.message, "err");
+  } finally { busy($("revBtn"), false, "내 정체 공개하기"); }
+};
+</script>
+</body>
+</html>
