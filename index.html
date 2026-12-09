@@ -145,7 +145,7 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getDatabase, ref, get, onValue, update, runTransaction, set }
+import { getDatabase, ref, get, onValue, update, set }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 // ─────────────────────────────────────────────
@@ -343,15 +343,15 @@ $("regBtn").onclick = async () => {
   busy($("regBtn"), true, "열쇠 만드는 중…");
   try {
     const identity = await createIdentity(pw);
-    let reason = "";
-    const res = await runTransaction(ref(db, `${root}/players`), players => {
-      players = players || {};
-      if (players[name]) { reason = "이미 등록된 이름이에요."; return; }
-      if (Object.keys(players).length >= MAX_PLAYERS) { reason = "자리가 다 찼어요."; return; }
-      players[name] = { ...identity, joinedAt: Date.now() };
-      return players;
-    });
-    if (!res.committed) throw new Error(reason || "등록하지 못했어요.");
+    const latest = (await get(ref(db, `${root}/players`))).val() || {};
+    if (latest[name]) throw new Error("이미 등록된 이름이에요.");
+    if (Object.keys(latest).length >= MAX_PLAYERS) throw new Error("자리가 다 찼어요.");
+    try {
+      await set(ref(db, `${root}/players/${name}`), { ...identity, joinedAt: Date.now() });
+    } catch (e) {
+      throw new Error(/permission/i.test(e.message)
+        ? "이미 등록된 이름이거나 추첨이 끝났어요." : "등록하지 못했어요.");
+    }
     setMsg(msg, `${name}님 등록 완료! 모두 모이면 추첨할 수 있어요.`, "ok");
     $("regName").value = $("regPw").value = $("regPw2").value = "";
   } catch (e) {
